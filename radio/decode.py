@@ -97,7 +97,18 @@ def calibrate_cached(brain, trials: int = CALIBRATION_TRIALS, seed: int = 7,
 def bin_envelope(loudness: np.ndarray, dt: float, bin_s: float = BIN_S) -> np.ndarray:
     """(n, steps) step-wise loudness -> (n, bins) BIN_S-binned loudness, same
     convention as flytalk's own `envelope()`/`song_features()`."""
+    if (not isinstance(loudness, np.ndarray) or loudness.ndim != 2 or loudness.shape[0] < 1
+            or loudness.shape[1] < 1 or loudness.dtype == bool or loudness.dtype.kind not in "fiu"
+            or not np.all(np.isfinite(loudness.astype(float))) or np.any(loudness < 0)
+            or isinstance(dt, bool) or not isinstance(dt, (int, float, np.integer, np.floating))
+            or not 0 < dt < float("inf")
+            or isinstance(bin_s, bool) or not isinstance(bin_s, (int, float, np.integer, np.floating))
+            or not 0 < bin_s < float("inf")):
+        raise ValueError(f"bin_envelope needs a finite non-negative (n, steps) array and positive dt/bin_s, "
+                         f"not {loudness!r}, {dt!r}, {bin_s!r}")
     per = max(1, int(round(bin_s / dt)))
+    if loudness.shape[1] % per:
+        raise ValueError(f"bin_envelope needs a whole number of {per}-step bins, not {loudness.shape[1]} steps")
     usable = loudness.shape[1] - loudness.shape[1] % per
     return loudness[:, :usable].reshape(loudness.shape[0], -1, per).sum(2)
 
@@ -106,8 +117,16 @@ def caption(readout: Readout, loudness_window: np.ndarray, dt: float) -> tuple[s
     """loudness_window: (steps,) recent per-step loudness for one cast member,
     the same length used at calibration time (windows(dt)[1] steps). Returns
     (context name, confidence 0..1)."""
+    if (not isinstance(loudness_window, np.ndarray) or loudness_window.ndim != 1
+            or not callable(getattr(readout, "predict", None))):
+        raise ValueError(f"caption needs a readout and a 1-D loudness window, not {readout!r}, {loudness_window!r}")
     feats = bin_envelope(loudness_window[None, :].astype(np.float32), dt)
-    probs = np.clip(readout.predict(feats)[0], 0.0, None)
+    _pred = np.asarray(readout.predict(feats))
+    if _pred.ndim != 2 or _pred.shape != (1, len(NAMES)) or _pred.dtype == bool \
+            or _pred.dtype.kind not in "fiu" or not np.all(np.isfinite(_pred.astype(float))) \
+            or np.any(_pred < 0):
+        raise ValueError(f"caption readout must return {len(NAMES)} finite non-negative probabilities, not {_pred!r}")
+    probs = _pred[0].astype(float)
     total = float(probs.sum())
     probs = probs / total if total > 0 else np.full(len(NAMES), 1.0 / len(NAMES))
     i = int(np.argmax(probs))
