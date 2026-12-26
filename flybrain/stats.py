@@ -155,10 +155,17 @@ def wilson(k, n, z: float = 1.96) -> tuple:
     k and n may be numbers or arrays (broadcast together). n = 0 gives (NaN, NaN). The bounds are clipped
     to [0, 1], so k = 0 gives lo = 0 and k = n gives hi = 1 exactly.
     """
-    if not z > 0:
-        raise ValueError(f"z must be positive, not {z}")
-    k = np.asarray(k, dtype=float)
-    n = np.asarray(n, dtype=float)
+    if isinstance(z, bool) or not isinstance(z, (int, float, np.integer, np.floating)) or not 0 < z < float("inf"):
+        raise ValueError(f"z must be positive and finite, not {z!r}")
+    if isinstance(k, (str, bytes)) or isinstance(n, (str, bytes)) or k is None or n is None:
+        raise ValueError(f"wilson needs integer counts 0 <= k <= n, not {k!r}, {n!r}")
+    _k, _n = np.asarray(k), np.asarray(n)
+    if _k.dtype == bool or _n.dtype == bool or _k.dtype.kind not in "fiu" or _n.dtype.kind not in "fiu":
+        raise ValueError(f"wilson needs integer counts 0 <= k <= n, not {k!r}, {n!r}")
+    k = _k.astype(float)
+    n = _n.astype(float)
+    if not np.all(np.isfinite(k)) or not np.all(np.isfinite(n)) or np.any(k != np.round(k)) or np.any(n != np.round(n)):
+        raise ValueError(f"wilson needs integer counts 0 <= k <= n, not {k!r}, {n!r}")
     if np.any(n < 0) or np.any(k < 0) or np.any(k > n):
         raise ValueError("need 0 <= k <= n")
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -177,7 +184,21 @@ def wilson(k, n, z: float = 1.96) -> tuple:
 
 def settled(first, last, mean, tol: tuple[float, float] = SETTLED_TOL):
     """The #103 settled rule: |last third - first third| <= max(tol[0] Hz, tol[1] * mean)."""
-    first, last, mean = (np.asarray(x, dtype=float) for x in (first, last, mean))
+    if (isinstance(tol, (str, bytes)) or not isinstance(tol, (tuple, list)) or len(tol) != 2
+            or any(isinstance(t, bool) or not isinstance(t, (int, float, np.integer, np.floating))
+                   or not 0 <= t < float("inf") for t in tol)):
+        raise ValueError(f"settled tol must be two non-negative finite numbers, not {tol!r}")
+    _vals = []
+    for _x in (first, last, mean):
+        if isinstance(_x, (str, bytes)) or _x is None:
+            raise ValueError(f"settled needs finite non-negative rates, not {first!r}, {last!r}, {mean!r}")
+        _a = np.asarray(_x)
+        if _a.dtype == bool or _a.dtype.kind not in "fiu":
+            raise ValueError(f"settled needs finite non-negative rates, not {first!r}, {last!r}, {mean!r}")
+        _vals.append(_a.astype(float))
+    first, last, mean = _vals
+    if not all(np.all(np.isfinite(v)) and np.all(v >= 0) for v in _vals):
+        raise ValueError(f"settled needs finite non-negative rates, not {first!r}, {last!r}, {mean!r}")
     return np.abs(last - first) <= np.maximum(tol[0], tol[1] * mean)
 
 
