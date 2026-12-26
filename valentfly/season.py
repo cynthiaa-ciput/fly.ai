@@ -35,9 +35,16 @@ READING_WINDOW = 5  # average the last N steps of the trace as the "settled" rea
 
 
 def render_site(seasons, out_path, template_path=SITE_TEMPLATE_PATH):
+    if (isinstance(seasons,(str,bytes,dict)) or not isinstance(seasons,(list,tuple)) or not seasons
+            or any(not isinstance(s,dict) for s in seasons)
+            or not isinstance(out_path,(str,os.PathLike)) or not str(out_path)
+            or not isinstance(template_path,(str,os.PathLike)) or not str(template_path)):
+        raise ValueError(f"render_site needs a non-empty list of season dicts and non-empty paths, not {seasons!r}, {out_path!r}, {template_path!r}")
     with open(template_path, encoding="utf-8") as f:
         template = f.read()
-    payload = json.dumps(seasons, separators=(",", ":"))
+    if "__SEASONS_JSON__" not in template:
+        raise ValueError("render_site template has no __SEASONS_JSON__ placeholder")
+    payload = json.dumps(seasons, separators=(",", ":"), allow_nan=False)
     html = template.replace("__SEASONS_JSON__", payload)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
@@ -58,6 +65,9 @@ def stimulate_and_read(brain, trace, encoder, seat, compat_value, steps=STEPS_PE
 
 
 def run_episode(brain, trace, encoder, rng):
+    if (not callable(getattr(brain,"reset",None)) or not callable(getattr(trace,"reset",None))
+            or not callable(getattr(encoder,"stimulate",None)) or not callable(getattr(rng,"randrange",None))):
+        raise ValueError(f"run_episode needs brain/trace/encoder/rng with reset/stimulate/randrange, not {brain!r}, {trace!r}, {encoder!r}, {rng!r}")
     compat = env.random_problem(rng)
     brain.reset(seed=rng.randrange(1 << 30))
     trace.reset()
@@ -66,6 +76,8 @@ def run_episode(brain, trace, encoder, rng):
     readings = []
     for seat in range(env.NUM_CANDIDATES):
         reading = stimulate_and_read(brain, trace, encoder, seat, compat[seat])
+        if isinstance(reading,bool) or not isinstance(reading,(int,float)) or reading != reading or reading in (float("inf"),float("-inf")):
+            raise ValueError(f"run_episode reading must be finite, not {reading!r}")
         readings.append(reading)
         rounds.append({
             "kind": "date",
