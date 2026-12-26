@@ -77,7 +77,16 @@ def sign_flip(deltas: Sequence[float] | np.ndarray, n_perm: int | None = None, s
     p = (k + 1) / (n_perm + 1), where k counts drawn patterns at least as extreme; the observed pattern is
     the +1, so p is never 0, and p = p_min means p <= p_min.
     """
-    d = np.asarray(deltas, dtype=float).ravel()
+    if isinstance(deltas, (str, bytes)) or deltas is None:
+        raise ValueError(f"deltas must be a 1-D sequence of numbers, not {deltas!r}")
+    _arr = np.asarray(deltas)
+    if _arr.ndim > 1 or _arr.dtype == bool or _arr.dtype.kind not in "fiu":
+        raise ValueError(f"deltas must be a 1-D sequence of numbers, not {deltas!r}")
+    if n_perm is not None and (isinstance(n_perm, bool) or not isinstance(n_perm, (int, np.integer))):
+        raise ValueError(f"n_perm must be an integer, not {n_perm!r}")
+    if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)) or seed < 0:
+        raise ValueError(f"seed must be a non-negative integer, not {seed!r}")
+    d = _arr.astype(float).ravel()
     if np.isinf(d).any():
         raise ValueError("deltas contain inf")
     d = d[~np.isnan(d)]
@@ -111,7 +120,12 @@ def sign_flip(deltas: Sequence[float] | np.ndarray, n_perm: int | None = None, s
 
 
 def _adjust(pvals, step_up: bool) -> np.ndarray:
-    p = np.asarray(pvals, dtype=float)
+    if isinstance(pvals, (str, bytes)) or pvals is None:
+        raise ValueError(f"p-values must be numbers in [0, 1], not {pvals!r}")
+    _arr = np.asarray(pvals)
+    if _arr.dtype == bool or _arr.dtype.kind not in "fiu":
+        raise ValueError(f"p-values must be numbers in [0, 1], not {pvals!r}")
+    p = _arr.astype(float)
     shape = p.shape
     p = p.ravel()
     if np.any((p < 0) | (p > 1)):
