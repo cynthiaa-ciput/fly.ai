@@ -60,7 +60,7 @@ def _post(payload: dict, timeout: float = 15) -> dict:
                 raise requests.HTTPError(f"HTTP {r.status_code} from {url}")
             body = r.json()
             err = body.get("error") if isinstance(body, dict) else None
-            if err and (err.get("code") in (-32007, -32005) or "limit" in str(err.get("message", "")).lower()):
+            if isinstance(err, dict) and err and (err.get("code") in (-32007, -32005) or "limit" in str(err.get("message", "")).lower()):
                 raise requests.HTTPError(f"rate limited by {url}")   # QuickNode's plan limit: the next RPC
             return body
         except (requests.RequestException, ValueError) as e:
@@ -97,8 +97,12 @@ TX_HASH = re.compile(r"^0x[0-9a-fA-F]{64}$")
 
 def rpc(method: str, params: list, timeout: float = 15):
     body = _post({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout)
-    if "error" in body:
+    if not isinstance(body, dict):
+        raise RuntimeError("rpc error: malformed RPC response")
+    if body.get("error"):
         raise RuntimeError(f"rpc error: {body['error']}")
+    if "result" not in body:
+        raise RuntimeError("rpc error: malformed RPC response")
     return body["result"]
 
 
