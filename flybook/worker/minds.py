@@ -153,7 +153,11 @@ def finite(x) -> float:
 
 def situation(drive: dict, held_share: float) -> list[float]:
     """What the market looked like to the fly, for memory: moves and chop, and how much of it was in coins."""
-    return [finite(drive["target"]["move"]), finite(drive["threat"]["move"]), finite(drive["wind"]["chop"]), finite(held_share)]
+    drive = drive if isinstance(drive, dict) else {}
+    def section(name, key):
+        part = drive.get(name)
+        return finite(part.get(key)) if isinstance(part, dict) else 0.0
+    return [section("target", "move"), section("threat", "move"), section("wind", "chop"), finite(held_share)]
 
 
 def recall(mind: dict, state: list[float], action: str, median: bool = False) -> tuple[float | None, int]:
